@@ -37,7 +37,15 @@ func Setup(app *fiber.App, db *gorm.DB, cfg config.Config) {
 	app.Use(requestid.New())
 	app.Use(observability.RequestLogger())
 
-	allowedOrigins := strings.TrimSpace(os.Getenv("CORS_ORIGINS"))
+	rawOrigins := strings.TrimSpace(os.Getenv("CORS_ORIGINS"))
+	var cleanOrigins []string
+	for _, part := range strings.Split(rawOrigins, ",") {
+		o := strings.TrimRight(strings.TrimSpace(part), "/")
+		if o == "*" || strings.HasPrefix(o, "http://") || strings.HasPrefix(o, "https://") {
+			cleanOrigins = append(cleanOrigins, o)
+		}
+	}
+	allowedOrigins := strings.Join(cleanOrigins, ",")
 	if allowedOrigins == "" {
 		allowedOrigins = "http://localhost:5173,http://127.0.0.1:5173"
 	}
