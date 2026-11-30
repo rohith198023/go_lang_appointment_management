@@ -1,0 +1,134 @@
+name: CareQueue CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: ci_password
+          POSTGRES_DB: healthcare_db
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.24.4"
+      - name: Check formatting
+        run: test -z "$(gofmt -l internal main.go)"
+      - name: Go vet
+        run: go vet ./...
+      - name: Create non-superuser app role
+        env:
+          PGPASSWORD: ci_password
+        run: |
+          psql -h localhost -U postgres -d healthcare_db -c "CREATE ROLE carequeue_app LOGIN PASSWORD 'carequeue_app_pw' NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS;"
+          psql -h localhost -U postgres -d healthcare_db -c "GRANT USAGE ON SCHEMA public TO carequeue_app; GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO carequeue_app; GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO carequeue_app; ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO carequeue_app; ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO carequeue_app;"
+      - name: Run full test suite (uncached)
+        env:
+          DSN: postgres://carequeue_app:carequeue_app_pw@localhost:5432/healthcare_db?sslmode=disable
+          MIGRATE_DSN: postgres://postgres:ci_password@localhost:5432/healthcare_db?sslmode=disable
+          JWT_SECRET: ci-test-secret-32-bytes-minimum!!
+        run: go test -count=1 ./...
+      - name: Run race-enabled integration tests
+        env:
+          DSN: postgres://carequeue_app:carequeue_app_pw@localhost:5432/healthcare_db?sslmode=disable
+          MIGRATE_DSN: postgres://postgres:ci_password@localhost:5432/healthcare_db?sslmode=disable
+          JWT_SECRET: ci-test-secret-32-bytes-minimum!!
+        run: go test -race -v ./internal/...
+      - name: Build binary
+        run: go build ./...
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npx tsc --noEmit
+      - run: npm run lint
+      - run: npm run build
+
+  e2e:
+    runs-on: ubuntu-latest
+    needs: [backend, frontend]
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: ci_password
+          POSTGRES_DB: healthcare_db
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.24.4"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Create non-superuser app role
+        env:
+          PGPASSWORD: ci_password
+        run: |
+          psql -h localhost -U postgres -d healthcare_db -c "CREATE ROLE carequeue_app LOGIN PASSWORD 'carequeue_app_pw' NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS;"
+          psql -h localhost -U postgres -d healthcare_db -c "GRANT USAGE ON SCHEMA public TO carequeue_app; GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO carequeue_app; GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO carequeue_app; ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO carequeue_app; ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT USAGE, SELECT ON ALL SEQUENCES TO carequeue_app;"
+      - name: Build and start backend
+        env:
+          PORT: ":5678"
+          DSN: postgres://carequeue_app:carequeue_app_pw@localhost:5432/healthcare_db?sslmode=disable
+          MIGRATE_DSN: postgres://postgres:ci_password@localhost:5432/healthcare_db?sslmode=disable
+          JWT_SECRET: ci-test-secret-32-bytes-minimum!!
+        run: |
+          go build -o carequeue-api .
+          ./carequeue-api > backend.log 2>&1 &
+          for i in $(seq 1 30); do
+            if curl -sf http://127.0.0.1:5678/health/ready; then break; fi
+            sleep 1
+          done
+      - name: Install frontend dependencies & Playwright
+        working-directory: frontend
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+      - name: Start frontend and run Playwright E2E
+        working-directory: frontend
+        env:
+          DSN: postgres://carequeue_app:carequeue_app_pw@localhost:5432/healthcare_db?sslmode=disable
+        run: |
+          npm run dev -- --port 5173 > frontend.log 2>&1 &
+          for i in $(seq 1 30); do
+            if curl -sf http://127.0.0.1:5173; then break; fi
+            sleep 1
+          done
+          npx playwright test

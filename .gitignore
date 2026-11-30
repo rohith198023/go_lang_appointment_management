@@ -1,0 +1,18 @@
+# Secrets & local env
+.env
+.env.*
+!.env.example
+
+# Binaries & logs
+*.exe
+*.log
+tmp/
+
+# Frontend build & test artifacts
+frontend/node_modules/
+frontend/dist/
+frontend/test-results/
+frontend/playwright-report/
+frontend/e2e/screenshots/
+frontend/e2e/results.json
+frontend/e2e/detailed-results.json

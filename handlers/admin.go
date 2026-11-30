@@ -8,51 +8,50 @@ import (
 	"project/utils"
 )
 
-func AdminLogin(c *fiber.Ctx)error{
-	var admin models.Admin
-	adminEmail := "chavapavankumar1234@gmail.com"
-	if err:=c.BodyParser(&admin);err!=nil{
+func AdminLogin(c *fiber.Ctx) error {
+	var credentials struct {
+		Email    string `json:"email"`
+		Password string `json:"password"`
+	}
+	if err := c.BodyParser(&credentials); err != nil {
 		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{
-			"error":"Invalid request Body",
-			"details":err.Error(),
-		}) 
-	}
-
-	if admin.Email==""||admin.Password==""||admin.Role==""{
-		return c.Status(404).JSON(fiber.Map{
-			"error":"required email or password or role",
+			"error":   "Invalid request body",
+			"details": err.Error(),
 		})
 	}
 
-	if admin.Email!=adminEmail||admin.Email!="admin"{
-		return c.Status(404).JSON(fiber.Map{
-			"error":"invalid email or role",
+	credentials.Email = strings.TrimSpace(strings.ToLower(credentials.Email))
+	credentials.Password = strings.TrimSpace(credentials.Password)
+	if credentials.Email == "" || credentials.Password == "" {
+		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{
+			"error": "email and password are required",
 		})
 	}
-
 
 	var user models.Admin
-	user.Email=strings.TrimSpace(strings.ToLower(user.Email))
-	user.Password=strings.TrimSpace(user.Password)
+	if err := database.DB.Where("email = ?", credentials.Email).First(&user).Error; err != nil {
+		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{
+			"error": "Invalid email or password",
+		})
+	}
 
-	if err:=database.DB.Where("Email=? and Password=?",user.Email,user.Password ).First(&user).Error;err!=nil{
-		return c.Status(404).JSON(fiber.Map{
-			"Message":"Invalid email or password",
-		}) 
+	if !utils.CheckPassword(user.Password, credentials.Password) {
+		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{
+			"error": "Invalid email or password",
+		})
 	}
 
 	token, err := utils.GenrateToken(user.ID, user.Role)
-    if err != nil {
-        return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{
-            "error": "Failed to generate token",
-        })
-    }
-	
-	database.DB.Save(&user)
-    return c.JSON(fiber.Map{
-        "message": "Login successful",
-        "token":   token,
-    }) 
+	if err != nil {
+		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{
+			"error": "Failed to generate token",
+		})
+	}
+
+	return c.JSON(fiber.Map{
+		"message": "Login successful",
+		"token":   token,
+	})
 }
 
 func AdminGetAllPatients(c *fiber.Ctx)error{
@@ -74,31 +73,25 @@ func AdminGetAllPatients(c *fiber.Ctx)error{
 }
 
 
-func GetPatientById(c *fiber.Ctx)error{
-	id:=c.Params("patientId")
-	patientbyid:=&models.Patient{}
-
-	if id==""{
-		c.Status(404).JSON(fiber.Map{
-			"Message":"id can't be empty",
+func GetPatientById(c *fiber.Ctx) error {
+	id := c.Params("patientId")
+	if id == "" {
+		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{
+			"message": "id can't be empty",
 		})
-		return nil
-	}
-	
-
-	err:=database.DB.Where("id=?",id).Find(&patientbyid).Error
-	if err!=nil{
-		c.Status(404).JSON(fiber.Map{
-			"Message":"Could not get the patients",
-		})
-		return err
 	}
 
-	c.Status(200).JSON(fiber.Map{
-		"Message":"Patient id is fetched successfully",
-		"Patient":patientbyid,
+	var patientById models.Patient
+	if err := database.DB.First(&patientById, id).Error; err != nil {
+		return c.Status(fiber.StatusNotFound).JSON(fiber.Map{
+			"message": "Patient not found",
+		})
+	}
+
+	return c.Status(fiber.StatusOK).JSON(fiber.Map{
+		"message": "Patient fetched successfully",
+		"Patient": patientById,
 	})
-	return nil
 }
 
 func DeletePatentid(c *fiber.Ctx)error{
@@ -126,48 +119,39 @@ func DeletePatentid(c *fiber.Ctx)error{
 	return nil
 }
 
-func GetAllDoctor(c *fiber.Ctx)error{
-	doctors:=&[]models.Doctor{}
-	err:=database.DB.Find(doctors).Error
-	if err!=nil{
-		c.Status(400).JSON(fiber.Map{
-			"Message":"Can't retrive the doctors",
+func GetAllDoctor(c *fiber.Ctx) error {
+	var doctors []models.Doctor
+	if err := database.DB.Find(&doctors).Error; err != nil {
+		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{
+			"message": "Can't retrieve the doctors",
 		})
-		return err
 	}
 
-	c.Status(200).JSON(fiber.Map{
-			"Message":"doctors fetched Successfully",
-			"Patients":doctors,
-		})
-		return nil
+	return c.Status(fiber.StatusOK).JSON(fiber.Map{
+		"message": "Doctors fetched successfully",
+		"Doctors": doctors,
+	})
 }
 
-func GetDoctorById(c *fiber.Ctx)error{
-	id:=c.Params("doctorId")
-	doctorByid:=&models.Doctor{}
-
-	if id==""{
-		c.Status(404).JSON(fiber.Map{
-			"Message":"id can't be empty",
+func GetDoctorById(c *fiber.Ctx) error {
+	id := c.Params("doctorId")
+	if id == "" {
+		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{
+			"message": "id can't be empty",
 		})
-		return nil
-	}
-	
-
-	err:=database.DB.Where("id=?",id).Find(&doctorByid).Error
-	if err!=nil{
-		c.Status(404).JSON(fiber.Map{
-			"Message":"Could not get the doctors",
-		})
-		return err
 	}
 
-	c.Status(200).JSON(fiber.Map{
-		"Message":"doctors id is fetched successfully",
-		"Doctors":doctorByid,
+	var doctorById models.Doctor
+	if err := database.DB.First(&doctorById, id).Error; err != nil {
+		return c.Status(fiber.StatusNotFound).JSON(fiber.Map{
+			"message": "Doctor not found",
+		})
+	}
+
+	return c.Status(fiber.StatusOK).JSON(fiber.Map{
+		"message": "Doctor fetched successfully",
+		"Doctor":  doctorById,
 	})
-	return nil
 }
 
 func DeleteDoctor(c *fiber.Ctx)error{
@@ -230,41 +214,36 @@ func CreateSchedule(c *fiber.Ctx) error {
 }
 
 
-func UpdateSchedule(c *fiber.Ctx)error{
-	id:=c.Params("scheduleId")
-
-	if id==""{
-		c.Status(400).JSON(fiber.Map{
-			"Message":"id can't be empty",
+func UpdateSchedule(c *fiber.Ctx) error {
+	id := c.Params("scheduleId")
+	if id == "" {
+		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{
+			"message": "id can't be empty",
 		})
 	}
 
-	updatedSchedule:=&models.Schedule{}
-	if err:=c.BodyParser(&updatedSchedule);
-	err!=nil{
-		return c.Status(400).JSON(fiber.Map{
-			"Error":"failed body request",
+	updatedSchedule := &models.Schedule{}
+	if err := c.BodyParser(updatedSchedule); err != nil {
+		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{
+			"error": "invalid request body",
 		})
 	}
 
-	result:=database.DB.Model(&models.Schedule{}).Where("id=?",id).Updates(updatedSchedule)
-
-	if result.Error!=nil{
-		c.Status(400).JSON(fiber.Map{
-			"Error":"can't be Updated",
+	result := database.DB.Model(&models.Schedule{}).Where("id = ?", id).Updates(updatedSchedule)
+	if result.Error != nil {
+		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{
+			"error": "can't update schedule",
+		})
+	}
+	if result.RowsAffected == 0 {
+		return c.Status(fiber.StatusNotFound).JSON(fiber.Map{
+			"message": "schedule not found",
 		})
 	}
 
-	if result.RowsAffected==0{
-		return c.Status(400).JSON(fiber.Map{
-			"Message":" not found",
-		})
-	}
-
-
-	return c.Status(400).JSON(fiber.Map{
-		"Message":"Schedule Updated successfully",
-		"Schedule":updatedSchedule,
+	return c.Status(fiber.StatusOK).JSON(fiber.Map{
+		"message":  "Schedule updated successfully",
+		"schedule": updatedSchedule,
 	})
 }
 
@@ -294,23 +273,17 @@ func DeleteSchedule(c *fiber.Ctx)error{
 	return nil
 }
 
-func GetAllappointments(c *fiber.Ctx)error{
-	appointments:=[]models.Appointment{}
-
-	 if err := database.DB.Preload("Doctor").Preload("Patient").Find(&appointments).Error; err != nil {
-        return c.Status(500).JSON(fiber.Map{
-            "Message": "appointment can't be fetched",
-            "details": err.Error(),
-        })
-    }
-
-	if len(appointments)==0{
-		return c.Status(400).JSON(fiber.Map{
-			"Message":"No appointment found",
+func GetAllappointments(c *fiber.Ctx) error {
+	var appointments []models.Appointment
+	if err := database.DB.Preload("Doctor").Preload("Patient").Find(&appointments).Error; err != nil {
+		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{
+			"message": "appointments can't be fetched",
+			"details": err.Error(),
 		})
 	}
-	return c.Status(200).JSON(fiber.Map{
-		"Appointments":appointments,
+
+	return c.Status(fiber.StatusOK).JSON(fiber.Map{
+		"Appointments": appointments,
 	})
 }
 

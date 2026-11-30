@@ -13,7 +13,7 @@ func RecalculateQueue(doctorID uint) error {
 	 queues:= []models.Queue{}
 	if err := database.DB.
 		Joins("JOIN appointments ON appointments.id = queues.appointment_id").
-		Where("appointments.doctor_id = ? AND queues.status != ?", doctorID, "completed").
+		Where("appointments.doctor_id = ? AND queues.status NOT IN ?", doctorID, []string{"completed", "cancelled"}).
 		Order("queues.position ASC").
 		Find(&queues).Error; err != nil {
 		return err
