@@ -68,6 +68,11 @@ interface RequestOptions extends Omit<RequestInit, 'body'> {
   orgId?: number | null
 }
 
+const rawApiBase =
+  (import.meta.env.VITE_API_BASE_URL as string | undefined)?.trim().replace(/\/+$/, '') || ''
+const API_BASE =
+  rawApiBase && !/^https?:\/\//i.test(rawApiBase) ? `https://${rawApiBase}` : rawApiBase
+
 export async function apiRequest<T>(path: string, options: RequestOptions = {}): Promise<T> {
   const { body, skipAuth = false, orgId, headers: customHeaders, ...rest } = options
   const headers = new Headers(customHeaders)
@@ -89,7 +94,7 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
 
   let response: Response
   try {
-    response = await fetch(path, {
+    response = await fetch(`${API_BASE}${path}`, {
       ...rest,
       headers,
       body: body !== undefined ? JSON.stringify(body) : undefined,

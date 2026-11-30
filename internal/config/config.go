@@ -3,6 +3,7 @@ package config
 import (
 	"os"
 	"strconv"
+	"strings"
 
 	"github.com/joho/godotenv"
 )
@@ -37,6 +38,8 @@ func Load() Config {
 	}
 	if port == "" {
 		port = ":5678"
+	} else if !strings.Contains(port, ":") {
+		port = ":" + port
 	}
 
 	jwtSecret := os.Getenv("JWT_SECRET")
