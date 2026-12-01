@@ -13,10 +13,7 @@ services:
       - key: MIGRATE_DSN
         sync: false
       - key: CORS_ORIGINS
-        fromService:
-          type: web
-          name: carequeue-web
-          property: host
+        value: https://carequeue-web.onrender.com
       - key: SMTP_PORT
         value: "587"
 
@@ -28,10 +25,7 @@ services:
     staticPublishPath: dist
     envVars:
       - key: VITE_API_BASE_URL
-        fromService:
-          type: web
-          name: carequeue-api
-          property: host
+        value: https://carequeue-api-7j44.onrender.com
     routes:
       - type: rewrite
         source: /*
