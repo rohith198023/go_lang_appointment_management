@@ -9,15 +9,16 @@ import (
 )
 
 type Config struct {
-	DSN        string
-	MigrateDSN string
-	Port       string
-	JWTSecret  string
-	SMTPHost   string
-	SMTPPort   int
-	SMTPUser   string
-	SMTPPass   string
-	SMTPFrom   string
+	DSN          string
+	MigrateDSN   string
+	Port         string
+	JWTSecret    string
+	SMTPHost     string
+	SMTPPort     int
+	SMTPUser     string
+	SMTPPass     string
+	SMTPFrom     string
+	ResendAPIKey string
 }
 
 func Load() Config {
@@ -58,14 +59,15 @@ func Load() Config {
 	}
 
 	return Config{
-		DSN:        dsn,
-		MigrateDSN: migrateDSN,
-		Port:       port,
-		JWTSecret:  jwtSecret,
-		SMTPHost:   os.Getenv("SMTP_HOST"),
-		SMTPPort:   smtpPort,
-		SMTPUser:   os.Getenv("SMTP_USER"),
-		SMTPPass:   os.Getenv("SMTP_PASS"),
-		SMTPFrom:   os.Getenv("SMTP_FROM"),
+		DSN:          dsn,
+		MigrateDSN:   migrateDSN,
+		Port:         port,
+		JWTSecret:    jwtSecret,
+		SMTPHost:     os.Getenv("SMTP_HOST"),
+		SMTPPort:     smtpPort,
+		SMTPUser:     os.Getenv("SMTP_USER"),
+		SMTPPass:     os.Getenv("SMTP_PASS"),
+		SMTPFrom:     os.Getenv("SMTP_FROM"),
+		ResendAPIKey: os.Getenv("RESEND_API_KEY"),
 	}
 }
