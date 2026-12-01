@@ -41,9 +41,13 @@ func Setup(app *fiber.App, db *gorm.DB, cfg config.Config) {
 	var cleanOrigins []string
 	for _, part := range strings.Split(rawOrigins, ",") {
 		o := strings.TrimRight(strings.TrimSpace(part), "/")
-		if o == "*" || strings.HasPrefix(o, "http://") || strings.HasPrefix(o, "https://") {
-			cleanOrigins = append(cleanOrigins, o)
+		if o == "" {
+			continue
 		}
+		if o != "*" && !strings.HasPrefix(o, "http://") && !strings.HasPrefix(o, "https://") {
+			o = "https://" + o
+		}
+		cleanOrigins = append(cleanOrigins, o)
 	}
 	allowedOrigins := strings.Join(cleanOrigins, ",")
 	if allowedOrigins == "" {
